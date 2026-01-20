@@ -1,0 +1,491 @@
+@page "/products"
+@using RetailManagementSystem.Api.Contracts.Requests
+@using RetailManagementSystem.Api.Contracts.Responses
+@using RetailManagementSystem.Web.Services
+@inject CentralApiService ApiService
+@rendermode InteractiveServer
+
+<PageTitle>Products - Retail Management</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1>Products</h1>
+    <button class="btn btn-primary" @onclick="ShowCreateForm">
+        <span class="bi bi-plus-circle"></span> Add Product
+    </button>
+</div>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-danger alert-dismissible fade show">
+        @_error
+        <button type="button" class="btn-close" @onclick="() => _error = string.Empty"></button>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(_success))
+{
+    <div class="alert alert-success alert-dismissible fade show">
+        @_success
+        <button type="button" class="btn-close" @onclick="() => _success = string.Empty"></button>
+    </div>
+}
+
+@if (_showCreateForm)
+{
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">@(_isEditing ? "Edit Product" : "Create New Product")</h5>
+        </div>
+        <div class="card-body">
+            <EditForm Model="_productForm" OnValidSubmit="SaveProduct">
+                <DataAnnotationsValidator />
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Name *</label>
+                        <InputText class="form-control" @bind-Value="_productForm.Name" placeholder="Product name" />
+                        <ValidationMessage For="() => _productForm.Name" />
+                    </div>
+                    <div class="col-md-8 mb-3">
+                        <label class="form-label">Description</label>
+                        <InputText class="form-control" @bind-Value="_productForm.Description" placeholder="Product description" />
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-md-3 mb-3">
+                        <label class="form-label">Price *</label>
+                        <InputNumber class="form-control" @bind-Value="_productForm.Price" />
+                        <ValidationMessage For="() => _productForm.Price" />
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <label class="form-label">Min Price *</label>
+                        <InputNumber class="form-control" @bind-Value="_productForm.MinPrice" />
+                        <ValidationMessage For="() => _productForm.MinPrice" />
+                    </div>
+                    @if (!_isEditing)
+                    {
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Assign to Stores</label>
+                            <div class="border rounded p-2" style="max-height: 150px; overflow-y: auto;">
+                                @if (_stores.Any())
+                                {
+                                    @foreach (var store in _stores)
+                                    {
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" id="store-@store.Id"
+                                                   checked="@_selectedStoreIds.Contains(store.Id)"
+                                                   @onchange="e => ToggleStore(store.Id, (bool)(e.Value ?? false))" />
+                                            <label class="form-check-label" for="store-@store.Id">
+                                                @store.Name <small class="text-muted">(@store.Code)</small>
+                                            </label>
+                                        </div>
+                                    }
+                                }
+                                else
+                                {
+                                    <small class="text-muted">No stores available. Create a store first.</small>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-success" disabled="@_isSubmitting">
+                        @if (_isSubmitting)
+                        {
+                            <span class="spinner-border spinner-border-sm me-1"></span>
+                        }
+                        @(_isEditing ? "Update Product" : "Create Product")
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="HideCreateForm">Cancel</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@if (_isLoading)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="mt-2">Loading products...</p>
+    </div>
+}
+else if (!_products.Any())
+{
+    <div class="alert alert-info">
+        No products found. Click "Add Product" to create your first product.
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped table-hover">
+            <thead class="table-dark">
+                <tr>
+                    <th>Name</th>
+                    <th>Description</th>
+                    <th class="text-end">Price</th>
+                    <th class="text-end">Min Price</th>
+                    <th>Stores</th>
+                    <th>Updated</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var product in _products)
+                {
+                    <tr>
+                        <td><strong>@product.Name</strong></td>
+                        <td><small class="text-muted">@(product.Description ?? "-")</small></td>
+                        <td class="text-end">@product.Price.ToString("C")</td>
+                        <td class="text-end">@product.MinPrice.ToString("C")</td>
+                        <td>
+                            @if (product.Stores?.Any() == true)
+                            {
+                                @foreach (var store in product.Stores)
+                                {
+                                    <span class="badge bg-secondary me-1">@store.StoreCode</span>
+                                }
+                            }
+                            else
+                            {
+                                <small class="text-muted">No stores</small>
+                            }
+                        </td>
+                        <td><small>@product.UpdatedOn.ToString("yyyy-MM-dd HH:mm")</small></td>
+                        <td class="text-end">
+                            <div class="btn-group btn-group-sm">
+                                <button class="btn btn-outline-primary" @onclick="() => EditProduct(product)" disabled="@_isSubmitting">
+                                    Edit
+                                </button>
+                                <button class="btn btn-outline-info" @onclick="() => ManageStores(product)" disabled="@_isSubmitting">
+                                    Stores
+                                </button>
+                                <button class="btn btn-outline-danger" @onclick="() => DeleteProduct(product)" disabled="@_isSubmitting">
+                                    Delete
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (_showStoreManagement && _selectedProduct != null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Manage Stores for "@_selectedProduct.Name"</h5>
+                    <button type="button" class="btn-close" @onclick="CloseStoreManagement"></button>
+                </div>
+                <div class="modal-body">
+                    @if (_stores.Any())
+                    {
+                        <div class="list-group">
+                            @foreach (var store in _stores)
+                            {
+                                var isAssigned = _selectedProduct.Stores?.Any(s => s.StoreId == store.Id) == true;
+                                <div class="list-group-item d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <strong>@store.Name</strong>
+                                        <br />
+                                        <small class="text-muted">@store.Code</small>
+                                    </div>
+                                    @if (isAssigned)
+                                    {
+                                        <button class="btn btn-sm btn-danger" 
+                                                @onclick="() => RemoveFromStore(store)" 
+                                                disabled="@_isSubmitting">
+                                            Remove
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-sm btn-success" 
+                                                @onclick="() => AddToStore(store)" 
+                                                disabled="@_isSubmitting">
+                                            Add
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="text-muted">No stores available.</p>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseStoreManagement">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<CentralProductResponse> _products = new();
+    private List<StoreResponse> _stores = new();
+    private HashSet<Guid> _selectedStoreIds = new();
+    private bool _isLoading = true;
+    private bool _isSubmitting = false;
+    private bool _showCreateForm = false;
+    private bool _showStoreManagement = false;
+    private bool _isEditing = false;
+    private string _error = string.Empty;
+    private string _success = string.Empty;
+    private ProductFormModel _productForm = new();
+    private Guid? _editingProductId;
+    private CentralProductResponse? _selectedProduct;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _isLoading = true;
+        try
+        {
+            var productsTask = ApiService.GetProductsAsync();
+            var storesTask = ApiService.GetStoresAsync();
+
+            await Task.WhenAll(productsTask, storesTask);
+
+            _products = (await productsTask).ToList();
+            _stores = (await storesTask).ToList();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Failed to load data: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void ShowCreateForm()
+    {
+        _productForm = new ProductFormModel();
+        _selectedStoreIds = new HashSet<Guid>();
+        _isEditing = false;
+        _editingProductId = null;
+        _showCreateForm = true;
+    }
+
+    private void HideCreateForm()
+    {
+        _showCreateForm = false;
+        _isEditing = false;
+        _editingProductId = null;
+    }
+
+    private void EditProduct(CentralProductResponse product)
+    {
+        _productForm = new ProductFormModel
+        {
+            Name = product.Name,
+            Description = product.Description,
+            Price = product.Price,
+            MinPrice = product.MinPrice
+        };
+        _editingProductId = product.Id;
+        _isEditing = true;
+        _showCreateForm = true;
+    }
+
+    private void ToggleStore(Guid storeId, bool isChecked)
+    {
+        if (isChecked)
+        {
+            _selectedStoreIds.Add(storeId);
+        }
+        else
+        {
+            _selectedStoreIds.Remove(storeId);
+        }
+    }
+
+    private async Task SaveProduct()
+    {
+        if (string.IsNullOrWhiteSpace(_productForm.Name))
+        {
+            _error = "Name is required.";
+            return;
+        }
+
+        _isSubmitting = true;
+        _error = string.Empty;
+
+        try
+        {
+            if (_isEditing && _editingProductId.HasValue)
+            {
+                var request = new UpdateProductRequest(
+                    _productForm.Name,
+                    _productForm.Description,
+                    _productForm.Price,
+                    _productForm.MinPrice);
+
+                var result = await ApiService.UpdateProductAsync(_editingProductId.Value, request);
+
+                if (result != null)
+                {
+                    _success = $"Product '{result.Name}' updated successfully.";
+                    _showCreateForm = false;
+                    await LoadData();
+                }
+                else
+                {
+                    _error = "Failed to update product.";
+                }
+            }
+            else
+            {
+                var request = new CentralCreateProductRequest(
+                    _productForm.Name,
+                    _productForm.Description,
+                    _productForm.Price,
+                    _productForm.MinPrice,
+                    _selectedStoreIds.ToList());
+
+                var result = await ApiService.CreateProductAsync(request);
+
+                if (result != null)
+                {
+                    _success = $"Product '{result.Name}' created successfully.";
+                    _showCreateForm = false;
+                    await LoadData();
+                }
+                else
+                {
+                    _error = "Failed to create product.";
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"Error saving product: {ex.Message}";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private async Task DeleteProduct(CentralProductResponse product)
+    {
+        _isSubmitting = true;
+        _error = string.Empty;
+
+        try
+        {
+            var result = await ApiService.DeleteProductAsync(product.Id);
+
+            if (result)
+            {
+                _success = $"Product '{product.Name}' deleted successfully.";
+                await LoadData();
+            }
+            else
+            {
+                _error = "Failed to delete product.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"Error deleting product: {ex.Message}";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void ManageStores(CentralProductResponse product)
+    {
+        _selectedProduct = product;
+        _showStoreManagement = true;
+    }
+
+    private void CloseStoreManagement()
+    {
+        _showStoreManagement = false;
+        _selectedProduct = null;
+    }
+
+    private async Task AddToStore(StoreResponse store)
+    {
+        if (_selectedProduct == null) return;
+
+        _isSubmitting = true;
+        try
+        {
+            var result = await ApiService.AddProductToStoreAsync(_selectedProduct.Id, store.Id);
+            if (result)
+            {
+                _success = $"Added product to store '{store.Name}'.";
+                await LoadData();
+                _selectedProduct = _products.FirstOrDefault(p => p.Id == _selectedProduct.Id);
+            }
+            else
+            {
+                _error = "Failed to add product to store.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private async Task RemoveFromStore(StoreResponse store)
+    {
+        if (_selectedProduct == null) return;
+
+        _isSubmitting = true;
+        try
+        {
+            var result = await ApiService.RemoveProductFromStoreAsync(_selectedProduct.Id, store.Id);
+            if (result)
+            {
+                _success = $"Removed product from store '{store.Name}'.";
+                await LoadData();
+                _selectedProduct = _products.FirstOrDefault(p => p.Id == _selectedProduct.Id);
+            }
+            else
+            {
+                _error = "Failed to remove product from store.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private class ProductFormModel
+    {
+        public string Name { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public decimal Price { get; set; }
+        public decimal MinPrice { get; set; }
+    }
+}

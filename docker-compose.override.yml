@@ -1,0 +1,24 @@
+# Development overrides for Retail Management System
+# This file is automatically applied when running docker-compose up
+
+services:
+  central.api:
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - Logging__LogLevel__Default=Information
+      - Logging__LogLevel__Microsoft.AspNetCore=Warning
+      - Logging__LogLevel__Pxp.Unity.RetailManagementSystem=Debug
+
+  store.lyulin.api:
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - Logging__LogLevel__Default=Information
+      - Logging__LogLevel__Microsoft.AspNetCore=Warning
+      - Logging__LogLevel__Pxp.Unity.RetailManagementSystem=Debug
+
+  store.dianabad.api:
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - Logging__LogLevel__Default=Information
+      - Logging__LogLevel__Microsoft.AspNetCore=Warning
+      - Logging__LogLevel__Pxp.Unity.RetailManagementSystem=Debug

@@ -1,0 +1,248 @@
+@page "/stores"
+@using RetailManagementSystem.Api.Contracts.Requests
+@using RetailManagementSystem.Api.Contracts.Responses
+@using RetailManagementSystem.Web.Services
+@inject CentralApiService ApiService
+@rendermode InteractiveServer
+
+<PageTitle>Stores - Retail Management</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1>Stores</h1>
+    <button class="btn btn-primary" @onclick="ShowCreateForm">
+        <span class="bi bi-plus-circle"></span> Add Store
+    </button>
+</div>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-danger alert-dismissible fade show">
+        @_error
+        <button type="button" class="btn-close" @onclick="() => _error = string.Empty"></button>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(_success))
+{
+    <div class="alert alert-success alert-dismissible fade show">
+        @_success
+        <button type="button" class="btn-close" @onclick="() => _success = string.Empty"></button>
+    </div>
+}
+
+@if (_showCreateForm)
+{
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">Create New Store</h5>
+        </div>
+        <div class="card-body">
+            <EditForm Model="_newStore" OnValidSubmit="CreateStore">
+                <DataAnnotationsValidator />
+                <div class="row">
+                    <div class="col-md-3 mb-3">
+                        <label class="form-label">Code</label>
+                        <InputText class="form-control" @bind-Value="_newStore.Code" placeholder="e.g., BILLA-LYULIN" />
+                        <ValidationMessage For="() => _newStore.Code" />
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Name</label>
+                        <InputText class="form-control" @bind-Value="_newStore.Name" placeholder="e.g., Billa Lyulin" />
+                        <ValidationMessage For="() => _newStore.Name" />
+                    </div>
+                    <div class="col-md-5 mb-3">
+                        <label class="form-label">API URL</label>
+                        <InputText class="form-control" @bind-Value="_newStore.ApiUrl" placeholder="e.g., http://localhost:5100" />
+                        <ValidationMessage For="() => _newStore.ApiUrl" />
+                    </div>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-success" disabled="@_isSubmitting">
+                        @if (_isSubmitting)
+                        {
+                            <span class="spinner-border spinner-border-sm me-1"></span>
+                        }
+                        Create Store
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="HideCreateForm">Cancel</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@if (_isLoading)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="mt-2">Loading stores...</p>
+    </div>
+}
+else if (!_stores.Any())
+{
+    <div class="alert alert-info">
+        No stores registered yet. Click "Add Store" to register your first store.
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped table-hover">
+            <thead class="table-dark">
+                <tr>
+                    <th>Code</th>
+                    <th>Name</th>
+                    <th>API URL</th>
+                    <th>Status</th>
+                    <th></th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var store in _stores)
+                {
+                    <tr>
+                        <td><code>@store.Code</code></td>
+                        <td>@store.Name</td>
+                        <td><small class="text-muted">@store.ApiUrl</small></td>
+                        <td>
+                            @if (store.IsActive)
+                            {
+                                <span class="badge bg-success">Active</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">Inactive</span>
+                            }
+                        </td>
+                        <td><small class="text-muted">-</small></td>
+                        <td class="text-end">
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteStore(store)" disabled="@_isSubmitting">
+                                Delete
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<StoreResponse> _stores = new();
+    private bool _isLoading = true;
+    private bool _isSubmitting = false;
+    private bool _showCreateForm = false;
+    private string _error = string.Empty;
+    private string _success = string.Empty;
+    private StoreFormModel _newStore = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadStores();
+    }
+
+    private async Task LoadStores()
+    {
+        _isLoading = true;
+        try
+        {
+            var stores = await ApiService.GetStoresAsync();
+            _stores = stores.ToList();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Failed to load stores: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void ShowCreateForm()
+    {
+        _newStore = new StoreFormModel();
+        _showCreateForm = true;
+    }
+
+    private void HideCreateForm()
+    {
+        _showCreateForm = false;
+    }
+
+    private async Task CreateStore()
+    {
+        if (string.IsNullOrWhiteSpace(_newStore.Code) || string.IsNullOrWhiteSpace(_newStore.Name))
+        {
+            _error = "Code and Name are required.";
+            return;
+        }
+
+        _isSubmitting = true;
+        _error = string.Empty;
+
+        try
+        {
+            var request = new CreateStoreRequest(_newStore.Code, _newStore.Name, _newStore.ApiUrl ?? string.Empty);
+            var result = await ApiService.CreateStoreAsync(request);
+
+            if (result != null)
+            {
+                _success = $"Store '{result.Name}' created successfully.";
+                _showCreateForm = false;
+                await LoadStores();
+            }
+            else
+            {
+                _error = "Failed to create store. Please check your input.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"Error creating store: {ex.Message}";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private async Task DeleteStore(StoreResponse store)
+    {
+        _isSubmitting = true;
+        _error = string.Empty;
+
+        try
+        {
+            var result = await ApiService.DeleteStoreAsync(store.Id);
+
+            if (result)
+            {
+                _success = $"Store '{store.Name}' deleted successfully.";
+                await LoadStores();
+            }
+            else
+            {
+                _error = "Failed to delete store.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"Error deleting store: {ex.Message}";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private class StoreFormModel
+    {
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string? ApiUrl { get; set; }
+    }
+}

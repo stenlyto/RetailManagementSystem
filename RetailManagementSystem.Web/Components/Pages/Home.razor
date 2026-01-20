@@ -1,0 +1,114 @@
+@page "/"
+@using RetailManagementSystem.Web.Services
+@inject CentralApiService ApiService
+@rendermode InteractiveServer
+
+<PageTitle>Dashboard - Retail Management</PageTitle>
+
+<h1>Dashboard</h1>
+
+<div class="row mt-4">
+    <div class="col-md-4">
+        <div class="card text-white bg-primary mb-3">
+            <div class="card-body">
+                <h5 class="card-title">Stores</h5>
+                <p class="card-text display-4">@_storeCount</p>
+                <a href="stores" class="btn btn-light btn-sm">Manage Stores</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-white bg-success mb-3">
+            <div class="card-body">
+                <h5 class="card-title">Products</h5>
+                <p class="card-text display-4">@_productCount</p>
+                <a href="products" class="btn btn-light btn-sm">Manage Products</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-white bg-info mb-3">
+            <div class="card-body">
+                <h5 class="card-title">API Status</h5>
+                <p class="card-text display-6">
+                    @if (_isLoading)
+                    {
+                        <span class="spinner-border spinner-border-sm" role="status"></span>
+                    }
+                    else if (_apiConnected)
+                    {
+                        <span class="badge bg-light text-success">Connected</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-light text-danger">Disconnected</span>
+                    }
+                </p>
+                <small>Central API</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-warning mt-3">
+        <strong>Note:</strong> @_error
+    </div>
+}
+
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Quick Actions</h5>
+            </div>
+            <div class="card-body">
+                <a href="stores" class="btn btn-outline-primary me-2">
+                    <span class="bi bi-plus-circle"></span> Add Store
+                </a>
+                <a href="products" class="btn btn-outline-success me-2">
+                    <span class="bi bi-plus-circle"></span> Add Product
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private int _storeCount = 0;
+    private int _productCount = 0;
+    private bool _apiConnected = false;
+    private bool _isLoading = true;
+    private string _error = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDashboardData();
+    }
+
+    private async Task LoadDashboardData()
+    {
+        _isLoading = true;
+        _error = string.Empty;
+
+        try
+        {
+            var stores = await ApiService.GetStoresAsync();
+            var products = await ApiService.GetProductsAsync();
+
+            _storeCount = stores.Count();
+            _productCount = products.Count();
+            _apiConnected = true;
+        }
+        catch (Exception ex)
+        {
+            _apiConnected = false;
+            _error = $"Could not connect to Central API. Make sure it's running on the configured URL. ({ex.Message})";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}
